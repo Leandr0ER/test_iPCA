@@ -1,3 +1,7 @@
+# iPCA
+
+Based in the paper: iPCA: An Interactive System for PCA-based Visual Analytics (Jeong et al. 2009)
+
 # sv
 
 Everything you need to build a Svelte project, powered by [`sv`](https://github.com/sveltejs/cli).
