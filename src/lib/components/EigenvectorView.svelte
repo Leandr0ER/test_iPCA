@@ -2,24 +2,28 @@
   import * as d3 from 'd3';
   import { onMount } from 'svelte';
 
-  /** @type {{ projection: number[][], eigenvectors: number[][], eigenvalues: number[] }} */
-  export let pcaResults = { projection: [], eigenvectors: [], eigenvalues: [] };
+  /** @type {{ projection: number[][], eigenvectors: number[][], eigenvalues: number[], explainedVariance: number[] }} */
+  export let pcaResults = { projection: [], eigenvectors: [], eigenvalues: [], explainedVariance: [] };
   /** @type {any[]} */
-  export let data = [];
+  export let data = []; // Needed for categorical coloring consistent with other views
+  /** @type {Set<number>} */
   export let selectedIndices = new Set();
 
+  /** @type {SVGSVGElement} */
   let svg;
-  let margin = { top: 30, right: 50, bottom: 20, left: 100 };
+  let margin = { top: 30, right: 50, bottom: 20, left: 120 };
 
+  // Re-draw the PC hierarchy whenever PCA results or selection changes
   $: if (svg && pcaResults.projection.length && (selectedIndices || true)) {
     draw();
   }
 
+  // Handle responsive resizing of the container
   onMount(() => {
     const observer = new ResizeObserver(() => {
       if (svg && pcaResults.projection.length) draw();
     });
-    observer.observe(svg.parentElement);
+    observer.observe(/** @type {Element} */ (svg.parentElement));
     return () => observer.disconnect();
   });
 
@@ -36,34 +40,33 @@
 
     const numPCs = pcaResults.eigenvalues.length;
     
-    // Escala vertical: La distancia entre ejes varía según sus autovalores (weights)
-    // El paper indica que el espacio debe separar los autovectores según su peso matemático.
-    const totalVariance = d3.sum(pcaResults.eigenvalues);
+    // Non-uniform vertical scaling:
+    // We space the PC axes based on their eigenvalues.
+    // This visually separates dominant components from noise.
+    const totalEigenvalue = d3.sum(pcaResults.eigenvalues);
     let currentY = 0;
     const pcPositions = pcaResults.eigenvalues.map((val, i) => {
       const pos = currentY;
       if (i < numPCs - 1) {
-        // El salto hacia el siguiente eje es proporcional a la varianza de este componente
-        currentY += (val / totalVariance) * height;
+        // Step size is proportional to this component's eigenvalue
+        currentY += (val / totalEigenvalue) * height;
       } else {
-        // El último eje llega al final
         currentY = height;
       }
       return pos;
     });
 
-    // Escala horizontal dinámica basada en el rango de los datos proyectados
+    // Dynamic horizontal scale based on projected data spread
     const xExtent = d3.extent(pcaResults.projection.flat());
-    const x = d3.scaleLinear().domain(xExtent).nice().range([0, width]);
+    const x = d3.scaleLinear().domain(/** @type {[number, number]} */ (xExtent || [0, 0])).nice().range([0, width]);
 
-    // Escala de colores categórica (consistente con otras vistas)
     const colorScale = d3.scaleOrdinal(d3.schemeCategory10);
 
-    // Líneas de datos en el espacio de autovectores
     const lineGenerator = d3.line()
-      .x(d => x(d.value))
-      .y(d => d.yPos);
+      .x((/** @type {any} */ d) => x(d.value))
+      .y((/** @type {any} */ d) => d.yPos);
 
+    // Format projection rows for D3 line generator
     const pathsData = pcaResults.projection.map((row, i) => {
       return {
         id: i,
@@ -72,52 +75,55 @@
       };
     });
 
+    // Render the data paths through the eigenspace
     g.select(".lines")
       .selectAll("path")
-      .data(pathsData, d => d.id)
+      .data(pathsData, (/** @type {any} */ d) => d.id)
       .join("path")
-      .attr("d", d => lineGenerator(d.path))
+      .attr("d", (/** @type {any} */ d) => lineGenerator(d.path))
       .attr("fill", "none")
-      .attr("stroke", d => {
-        if (selectedIndices.has(d.id)) return "#ff3e00"; // Resaltado Svelte
+      .attr("stroke", (/** @type {any} */ d) => {
+        if (selectedIndices.has(d.id)) return "#ff3e00"; 
         return colorScale(d.classLabel);
       })
-      .attr("stroke-width", d => selectedIndices.has(d.id) ? 2 : 0.8)
-      .attr("opacity", d => selectedIndices.size > 0 && !selectedIndices.has(d.id) ? 0.05 : 0.3);
+      .attr("stroke-width", (/** @type {any} */ d) => selectedIndices.has(d.id) ? 2 : 0.8)
+      .attr("opacity", (/** @type {any} */ d) => selectedIndices.size > 0 && !selectedIndices.has(d.id) ? 0.05 : 0.3);
 
-    // Dibujar los ejes horizontales para cada PC
+    // Draw the horizontal axis for each PC
     g.select(".axes")
       .selectAll("g.axis")
       .data(pcPositions)
       .join("g")
       .attr("class", "axis")
-      .attr("transform", (d) => `translate(0,${d})`)
-      .each(function() { d3.select(this).call(d3.axisBottom(x).ticks(0)); });
+      .attr("transform", (/** @type {any} */ d) => `translate(0,${d})`)
+      .each(/** @this {any} */ function() { 
+        d3.select(this).call(d3.axisBottom(x).ticks(0)); 
+      });
 
-    // Etiquetas de los componentes (PC1, PC2...) 
+    // Mathematical labels showing Eigenvalue and % of Variance
     g.select(".labels")
       .selectAll("text")
       .data(pcPositions)
       .join("text")
       .attr("x", -10)
-      .attr("y", d => d + 4)
+      .attr("y", (/** @type {any} */ d) => d + 4)
       .attr("text-anchor", "end")
       .style("font-size", "10px")
       .style("font-weight", "bold")
-      .text((d, i) => {
-        const variance = (pcaResults.eigenvalues[i] * 100).toFixed(1);
-        return `PC${i + 1} (${variance}%)`;
+      .text((/** @type {any} */ d, /** @type {number} */ i) => {
+        const val = pcaResults.eigenvalues[i].toFixed(2);
+        const perc = (pcaResults.explainedVariance[i] * 100).toFixed(2);
+        return `${val} (${perc}%)`;
       });
 
-    // Añadir etiquetas de valores en los ejes (opcional, para mayor precisión)
+    // Only show numeric ticks on the top and bottom axes to keep it clean
     g.select(".axes")
       .selectAll("g.axis")
-      .each(function(d, i) {
-        // Solo mostrar etiquetas de valores en el primer y último eje para no saturar
+      .each(/** @this {any} */ function(/** @type {any} */ d, /** @type {number} */ i) {
         if (i === 0 || i === numPCs - 1) {
-          d3.select(this).call(d3.axisBottom(x).ticks(3));
+          d3.select(this).call(d3.axisBottom(x).tickValues(x.domain()).tickFormat(d3.format(".2f")));
         } else {
-          d3.select(this).call(d3.axisBottom(x).ticks(0));
+          d3.select(this).call(d3.axisBottom(x).tickValues([]));
         }
       });
   }

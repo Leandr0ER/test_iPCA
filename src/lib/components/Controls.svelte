@@ -1,20 +1,27 @@
 <script>
   import { createEventDispatcher } from 'svelte';
 
+  /** @type {string[]} */
   export let dimensions = [];
   /** @type {Record<string, number>} */
-  export let weights = {}; // Objeto con { nombreDim: valor0a1 }
+  export let weights = {}; // Importance multiplier for each dimension (0.0 to 1.0)
   
   const dispatch = createEventDispatcher();
 
-  // Función para resetear todos los pesos al 100%
+  /**
+   * Resets all sliders to their maximum contribution level (100%)
+   * and triggers a global PCA recalculation.
+   */
   function restoreInitial() {
     dimensions.forEach(d => weights[d] = 1.0);
-    weights = weights; // Disparar reactividad
+    weights = weights; // Force Svelte to recognize the internal object mutation
     dispatch('update');
   }
 
-  // Notificar al padre para recalcular el PCA cuando cambie un slider
+  /**
+   * Notifies the parent orchestration layer that a slider has moved,
+   * triggering a real-time update of the projection and eigenspace.
+   */
   function handleInput() {
     dispatch('update');
   }
@@ -27,17 +34,21 @@
       {#each dimensions as dim}
         <div class="slider-item">
           <div class="slider-track">
+            <!-- 
+              Using vertical sliders to allow simultaneous comparison 
+              of multiple dimensions in a compact horizontal row.
+            -->
             <input 
               type="range" 
               min="0" 
               max="1" 
               step="0.01" 
-              orient="vertical"
+              style="appearance: slider-vertical; width: 8px; height: 100%;"
               bind:value={weights[dim]} 
               on:input={handleInput}
             />
           </div>
-          <span class="label">{dim}</span>
+          <span class="label" title={dim}>{dim}</span>
           <span class="value">{Math.round(weights[dim] * 100)}%</span>
         </div>
       {/each}
@@ -55,11 +66,14 @@
 
     <div class="check-group">
       <label>
-        <input type="checkbox" on:change={(e) => dispatch('toggleTrails', e.currentTarget.checked)} />
+        <input 
+          type="checkbox" 
+          on:change={(e) => dispatch('toggleTrails', (/** @type {HTMLInputElement} */ (e.currentTarget)).checked)} 
+        />
         Enable Trails
       </label>
       <label>
-        <input type="checkbox" checked />
+        <input type="checkbox" checked disabled />
         No Flipping
       </label>
     </div>
@@ -69,8 +83,8 @@
       <label>
         <input type="radio" name="method" value="pca" checked /> PCA CALC
       </label>
-      <label>
-        <input type="radio" name="method" value="svd" /> OnlineSVD
+      <label title="Online SVD is reserved for large-scale streaming data">
+        <input type="radio" name="method" value="svd" disabled /> OnlineSVD
       </label>
     </div>
   </section>
@@ -115,14 +129,6 @@
     align-items: center;
   }
 
-  /* Estilo para input vertical */
-  input[type="range"][orient="vertical"] {
-    appearance: slider-vertical;
-    width: 8px;
-    height: 100%;
-    padding: 0 5px;
-  }
-
   .label {
     margin-top: 8px;
     font-weight: bold;
@@ -151,6 +157,7 @@
     border: 1px solid #bbb;
     padding: 5px;
     border-radius: 3px;
+    transition: background 0.2s;
   }
 
   button:hover {
