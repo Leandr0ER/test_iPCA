@@ -13,9 +13,8 @@ const config = {
 			strict: true
 		}),
 		paths: {
-			// If your repo is named 'test_iPCA', set this to '/test_iPCA'
-			// If deploying to a custom domain or root, leave as empty string
-			base: process.env.NODE_ENV === 'production' ? '' : '',
+			// Set the base path to your repository name for GitHub Pages deployment
+			base: process.env.NODE_ENV === 'production' ? '/test_iPCA' : '',
 		}
 	}
 };

@@ -1,6 +1,7 @@
 <script>
   import { onMount, tick } from 'svelte';
   import { browser } from '$app/environment';
+  import { base } from '$app/paths';
   import { PCA } from 'ml-pca';
   
   // View components for the coordinated layout
@@ -37,7 +38,7 @@
   async function loadDataset(name) {
     if (!browser || !name) return;
     try {
-      const res = await fetch(`/data/${name}.json`);
+      const res = await fetch(`${base}/data/${name}.json`);
       const data = await res.json();
       
       // Auto-detect numerical columns. We skip common label names.
